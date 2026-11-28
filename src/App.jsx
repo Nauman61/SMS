@@ -26,7 +26,7 @@ const TRANSLATIONS = {
     dashboard: "Dashboard", myDuty: "My duty", staffRecords: "Staff records", admissions: "Admissions",
     feeLedger: "Fee ledger", uniformsBooks: "Uniforms & books", pettyCash: "Petty cash", staffSalary: "Staff salary",
     ledgerReport: "Ledger report", studentAttendance: "Student attendance", staffAttendance: "Staff attendance",
-    staffLogins: "Staff logins",
+    staffLogins: "Staff logins", dailyDiary: "Daily Diary",
     settingsAccess: "⚙ Settings & access", logOut: "↩ Log out",
     syncedCloud: "☁ Synced across devices", syncedLocal: "💻 Local only (this device)",
     admin: "Admin", staff: "Staff", administrator: "Administrator",
@@ -57,7 +57,7 @@ const TRANSLATIONS = {
     dashboard: "ڈیش بورڈ", myDuty: "میری ڈیوٹی", staffRecords: "عملے کا ریکارڈ", admissions: "داخلے",
     feeLedger: "فیس لیجر", uniformsBooks: "یونیفارم اور کتابیں", pettyCash: "پیٹی کیش", staffSalary: "عملے کی تنخواہ",
     ledgerReport: "لیجر رپورٹ", studentAttendance: "طلبہ کی حاضری", staffAttendance: "عملے کی حاضری",
-    staffLogins: "عملے کے لاگ اِن",
+    staffLogins: "عملے کے لاگ اِن", dailyDiary: "روزانہ ڈائری",
     settingsAccess: "⚙ ترتیبات اور رسائی", logOut: "↩ لاگ آؤٹ",
     syncedCloud: "☁ تمام آلات پر مطابقت پذیر", syncedLocal: "💻 صرف یہی آلہ",
     admin: "ایڈمن", staff: "عملہ", administrator: "منتظم",
@@ -101,15 +101,23 @@ const ALL_TABS = [
   { key: "ledger", label: "Ledger report", labelKey: "ledgerReport", i: "09" },
   { key: "studentattendance", label: "Student attendance", labelKey: "studentAttendance", i: "10" },
   { key: "staffattendance", label: "Staff attendance", labelKey: "staffAttendance", i: "11" },
-  { key: "useraccounts", label: "Staff logins", labelKey: "staffLogins", i: "12", adminOnly: true },
+  { key: "diary", label: "Daily Diary", labelKey: "dailyDiary", i: "12", defaultOff: true },
+  { key: "useraccounts", label: "Staff logins", labelKey: "staffLogins", i: "13", adminOnly: true },
 ];
+
+// Tabs marked defaultOff are hidden until an admin explicitly ticks them;
+// every other tab stays visible unless it is unticked.
+function tabOn(map, key) {
+  const def = ALL_TABS.find((t) => t.key === key);
+  return def && def.defaultOff ? map?.[key] === true : map?.[key] !== false;
+}
 
 function resolveTabAccess(user, settings, tabKey) {
   if (!user) return false;
   if (user.role === "admin") return true;
   const account = user.accountId ? (settings.userAccounts || []).find((a) => a.id === user.accountId) : null;
-  if (account?.customTabAccess) return account.tabAccess?.[tabKey] !== false;
-  return settings.staffTabAccess?.[tabKey] !== false;
+  if (account?.customTabAccess) return tabOn(account.tabAccess, tabKey);
+  return tabOn(settings.staffTabAccess, tabKey);
 }
 // Finds the first tab a user is allowed to land on — used right after login
 // and after a page refresh, so nobody lands on a blank/blocked screen if
@@ -123,6 +131,35 @@ function firstAccessibleTab(user, settings) {
     if (resolveTabAccess(user, settings, t.key)) return t.key;
   }
   return "noaccess";
+}
+
+const DIARY_REMARKS = [
+  { key: "good", label: "Good work" },
+  { key: "improve", label: "Needs improvement" },
+  { key: "homework", label: "Homework" },
+  { key: "message", label: "Message to parent" },
+];
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const draw = (max, q, cb) => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        cb(c);
+      };
+      draw(1000, 0.72, (big) => {
+        big.toBlob((blob) => {
+          draw(560, 0.6, (small) => { URL.revokeObjectURL(url); resolve({ blob, dataUrl: small.toDataURL("image/jpeg", 0.6) }); });
+        }, "image/jpeg", 0.72);
+      });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+    img.src = url;
+  });
 }
 
 function uid(prefix) {
@@ -464,6 +501,10 @@ const STYLES = `
   .sms-computed { font-size: 13px; background: rgba(63,107,83,0.08); border: 1px solid var(--green); color: var(--green); border-radius: 5px; padding: 8px 11px; font-family: 'IBM Plex Mono', monospace; }
   .sms-checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
   .sms-checkbox-row input { width: auto; }
+  .sms-textarea { border: 1px solid var(--line); background: var(--paper-2); border-radius: 5px; padding: 8px 11px; font-size: 14px; font-family: 'Inter', sans-serif; color: var(--text); min-height: 90px; width: 100%; box-sizing: border-box; }
+  .sms-diary-item { background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .sms-diary-item img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; margin-top: 10px; }
+  .sms-diary-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
   .sms-free-box { background: var(--blue-bg); border: 1px solid var(--blue); border-radius: 6px; padding: 10px 12px; }
 
   .sms-close-x { cursor: pointer; color: var(--text-soft); font-size: 18px; background: none; border: none; }
@@ -765,6 +806,15 @@ export default function SchoolManagementSystem() {
   const [salaries, setSalaries] = useState([]);
   const [ledgerEntries, setLedgerEntries] = useState([]);
   const [studentAttendance, setStudentAttendance] = useState([]);
+  const [diary, setDiary] = useState([]);
+  const [dClass, setDClass] = useState(CLASSES[0]);
+  const [dStudent, setDStudent] = useState("");
+  const [dRemark, setDRemark] = useState("homework");
+  const [dText, setDText] = useState("");
+  const [dFile, setDFile] = useState(null);
+  const [dFileKey, setDFileKey] = useState(0);
+  const [dPosting, setDPosting] = useState(false);
+  const [dFilterClass, setDFilterClass] = useState("");
   const [staffAttendance, setStaffAttendance] = useState([]);
   const [settings, setSettings] = useState({ papersFundAmount: 1000, lateFeeAmount: 200, annualFundAmount: 0, annualFundMonth: "", adminPassword: "admin123", staffPassword: "staff123", ledgerAccountantName: "", ledgerTimePeriod: "", staffTabAccess: {}, userAccounts: [] });
   const [toast, setToast] = useState(null);
@@ -838,7 +888,7 @@ export default function SchoolManagementSystem() {
     const versionAtStart = dataVersionRef.current;
     if (showFullScreenLoader) setLoading(true); else setRefreshing(true);
     try {
-      const [s, st, f, it, pc, sal, ledg, satt, satt2, cfg] = await Promise.allSettled([
+      const [s, st, f, it, pc, sal, ledg, satt, satt2, cfg, dia] = await Promise.allSettled([
         window.storage.get("sms-staff"),
         window.storage.get("sms-students"),
         window.storage.get("sms-fees"),
@@ -849,6 +899,7 @@ export default function SchoolManagementSystem() {
         window.storage.get("sms-student-attendance"),
         window.storage.get("sms-staff-attendance"),
         window.storage.get("sms-settings"),
+        window.storage.get("sms-diary"),
       ]);
       // If something was saved while we were fetching, these results are
       // older than what's on screen — throw them away rather than overwrite.
@@ -865,6 +916,7 @@ export default function SchoolManagementSystem() {
       if (ledg.status === "fulfilled" && ledg.value) setLedgerEntries(JSON.parse(ledg.value.value));
       if (satt.status === "fulfilled" && satt.value) setStudentAttendance(JSON.parse(satt.value.value));
       if (satt2.status === "fulfilled" && satt2.value) setStaffAttendance(JSON.parse(satt2.value.value));
+      if (dia.status === "fulfilled" && dia.value) setDiary(JSON.parse(dia.value.value));
       if (cfg.status === "fulfilled" && cfg.value) setSettings((prev) => ({ ...prev, ...JSON.parse(cfg.value.value) }));
       setLastSyncedAt(new Date());
       }
@@ -913,6 +965,35 @@ export default function SchoolManagementSystem() {
   function saveSalaries(next) { setSalaries(next); persist("sms-salaries", next); }
   function saveLedger(next) { setLedgerEntries(next); persist("sms-ledger", next); }
   function saveStudentAttendance(next) { setStudentAttendance(next); persist("sms-student-attendance", next); }
+  function saveDiary(next) { setDiary(next); persist("sms-diary", next); }
+  async function postDiary() {
+    if (!dText.trim() && !dFile) { showToast("Write a comment or add a photo first.", true); return; }
+    setDPosting(true);
+    try {
+      let photoUrl = "";
+      if (dFile) {
+        const { blob, dataUrl } = await shrinkImage(dFile);
+        const up = window.__HSS_UPLOAD_PHOTO__ ? await window.__HSS_UPLOAD_PHOTO__(blob) : null;
+        photoUrl = up || dataUrl;
+        if (!up && window.__HSS_STORAGE_MODE__ === "cloud") showToast("Photo saved, but the photo storage bucket is not set up yet. Ask the admin to run supabase/diary-photos.sql.", true);
+      }
+      const st = dStudent ? students.find((x) => x.id === dStudent) : null;
+      const entry = {
+        id: uid("dia"), date: todayISO(), createdAt: new Date().toISOString(),
+        classKey: dClass, studentId: st ? st.id : "", studentName: st ? st.name : "",
+        remark: dRemark, text: dText.trim(), photoUrl,
+        byName: currentUser.name, byAccountId: currentUser.accountId || "",
+      };
+      saveDiary([entry, ...diary]);
+      setDText(""); setDFile(null); setDFileKey((k) => k + 1);
+      showToast("Posted. Parents will see it in HSS Parents.");
+    } catch (e) {
+      console.error(e);
+      showToast("Could not post this entry. Please try again.", true);
+    }
+    setDPosting(false);
+  }
+  function deleteDiaryEntry(id) { if (window.confirm("Delete this diary entry?")) saveDiary(diary.filter((d) => d.id !== id)); }
   function saveStaffAttendance(next) { setStaffAttendance(next); persist("sms-staff-attendance", next); }
   function saveSettings(next) { setSettings(next); persist("sms-settings", next); }
   function upsertAccount(account) {
@@ -944,8 +1025,8 @@ export default function SchoolManagementSystem() {
   const isAdmin = currentUser && currentUser.role === "admin";
   const myAccount = currentUser?.accountId ? (settings.userAccounts || []).find((a) => a.id === currentUser.accountId) : null;
   function hasTabAccess(key) {
-    if (myAccount?.customTabAccess) return myAccount.tabAccess?.[key] !== false;
-    return settings.staffTabAccess?.[key] !== false;
+    if (myAccount?.customTabAccess) return tabOn(myAccount.tabAccess, key);
+    return tabOn(settings.staffTabAccess, key);
   }
 
   useEffect(() => {
@@ -2382,6 +2463,53 @@ export default function SchoolManagementSystem() {
           );
         })()}
 
+        {page === "diary" && (() => {
+          const classKids = students.filter((x) => x.class === dClass && x.status !== "inactive").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+          const mine = (d) => isAdmin || (currentUser.accountId ? d.byAccountId === currentUser.accountId : d.byName === currentUser.name);
+          const visible = diary.filter((d) => mine(d) && (!dFilterClass || d.classKey === dFilterClass));
+          const remarkLabel = (k) => (DIARY_REMARKS.find((r) => r.key === k) || {}).label || "";
+          return (
+            <>
+              <div className="sms-header">
+                <h1 className="sms-serif">{t("dailyDiary")}</h1>
+                <div className="sms-header-actions"><span className="sms-datestamp">{visible.length} entries</span></div>
+              </div>
+              <div className="sms-content">
+                <div className="sms-section-title">New diary entry</div>
+                <div className="sms-card" style={{ marginBottom: 22 }}>
+                  <div className="sms-field-row">
+                    <Field label="Class"><select className="sms-select" value={dClass} onChange={(e) => { setDClass(e.target.value); setDStudent(""); }}>{CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+                    <Field label="Send to"><select className="sms-select" value={dStudent} onChange={(e) => setDStudent(e.target.value)}>
+                      <option value="">Whole class</option>
+                      {classKids.map((x) => <option key={x.id} value={x.id}>{x.name}{x.rollNo ? " (" + x.rollNo + ")" : ""}</option>)}
+                    </select></Field>
+                  </div>
+                  <Field label="Remark"><select className="sms-select" value={dRemark} onChange={(e) => setDRemark(e.target.value)}>{DIARY_REMARKS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}</select></Field>
+                  <Field label="Comment for parents"><textarea className="sms-textarea" value={dText} onChange={(e) => setDText(e.target.value)} placeholder="Today's work, homework, or a note about the student…" /></Field>
+                  <Field label="Photo (optional)"><input key={dFileKey} className="sms-input" type="file" accept="image/*" onChange={(e) => setDFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)} /></Field>
+                  <button className="sms-btn" disabled={dPosting} onClick={postDiary}>{dPosting ? "Posting…" : "Post to parents"}</button>
+                </div>
+                <div className="sms-toolbar">
+                  <Field label="Show class"><select className="sms-select" value={dFilterClass} onChange={(e) => setDFilterClass(e.target.value)}><option value="">All classes</option>{CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+                </div>
+                <div className="sms-section-title">{isAdmin ? "All diary entries" : "My diary entries"}</div>
+                {visible.length === 0 && <div className="sms-empty">No diary entries yet.</div>}
+                {visible.map((d) => (
+                  <div key={d.id} className="sms-diary-item">
+                    <div className="sms-diary-top">
+                      <div><b>{d.studentName || "Whole class"}</b> <span className="sms-subtext">Class {d.classKey} · {d.date} · by {d.byName}</span></div>
+                      <span className="sms-tag">{remarkLabel(d.remark)}</span>
+                    </div>
+                    {d.text && <div style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{d.text}</div>}
+                    {d.photoUrl && <img src={d.photoUrl} alt="Diary" />}
+                    <div style={{ marginTop: 10 }}><button className="sms-btn secondary small" onClick={() => deleteDiaryEntry(d.id)}>Delete</button></div>
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+        })()}
+
         {page === "useraccounts" && (
           <>
             <div className="sms-header">
@@ -2533,14 +2661,14 @@ function AccountForm({ initial, staff, existingAccounts, globalStaffTabAccess, o
       // Seed the per-person checklist from the current general default so
       // the admin starts from what this person already effectively sees.
       const seeded = {};
-      restrictableTabs.forEach((t) => { seeded[t.key] = form.tabAccess[t.key] !== undefined ? form.tabAccess[t.key] : (globalStaffTabAccess?.[t.key] !== false); });
+      restrictableTabs.forEach((t) => { seeded[t.key] = form.tabAccess[t.key] !== undefined ? form.tabAccess[t.key] : tabOn(globalStaffTabAccess, t.key); });
       setForm({ ...form, customTabAccess: true, tabAccess: seeded });
     } else {
       setForm({ ...form, customTabAccess: false });
     }
   }
   function toggleTab(key) {
-    const current = form.tabAccess[key] !== false;
+    const current = tabOn(form.tabAccess, key);
     setForm({ ...form, tabAccess: { ...form.tabAccess, [key]: !current } });
   }
 
@@ -2591,7 +2719,7 @@ function AccountForm({ initial, staff, existingAccounts, globalStaffTabAccess, o
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
                 {restrictableTabs.map((t) => (
                   <label key={t.key} className="sms-checkbox-row">
-                    <input type="checkbox" checked={form.tabAccess[t.key] !== false} onChange={() => toggleTab(t.key)} />
+                    <input type="checkbox" checked={tabOn(form.tabAccess, t.key)} onChange={() => toggleTab(t.key)} />
                     {t.label}
                   </label>
                 ))}
@@ -2612,7 +2740,7 @@ function SettingsForm({ settings, onCancel, onSave }) {
   const [form, setForm] = useState({ ...settings, staffTabAccess: { ...(settings.staffTabAccess || {}) } });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   function toggleTab(key) {
-    const current = form.staffTabAccess[key] !== false;
+    const current = tabOn(form.staffTabAccess, key);
     setForm({ ...form, staffTabAccess: { ...form.staffTabAccess, [key]: !current } });
   }
   const restrictableTabs = ALL_TABS.filter((t) => !t.requiresStaffLink && !t.adminOnly);
@@ -2642,7 +2770,7 @@ function SettingsForm({ settings, onCancel, onSave }) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
           {restrictableTabs.map((t) => (
             <label key={t.key} className="sms-checkbox-row">
-              <input type="checkbox" checked={form.staffTabAccess[t.key] !== false} onChange={() => toggleTab(t.key)} />
+              <input type="checkbox" checked={tabOn(form.staffTabAccess, t.key)} onChange={() => toggleTab(t.key)} />
               {t.label}
             </label>
           ))}

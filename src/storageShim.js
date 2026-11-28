@@ -124,3 +124,16 @@ const cloudBackend = {
 };
 
 window.storage = CLOUD_ENABLED ? cloudBackend : localStorageBackend;
+
+// Uploads a diary photo to the public "diary-photos" Supabase Storage bucket
+// and returns its URL. Returns null in local mode or if the bucket is missing,
+// so the app can fall back to a small embedded copy of the photo.
+window.__HSS_UPLOAD_PHOTO__ = async (blob) => {
+  if (!CLOUD_ENABLED) return null;
+  try {
+    const path = new Date().toISOString().slice(0, 10) + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + ".jpg";
+    const { error } = await supabase.storage.from("diary-photos").upload(path, blob, { contentType: "image/jpeg" });
+    if (error) { console.error("Photo upload error", error); return null; }
+    return supabase.storage.from("diary-photos").getPublicUrl(path).data.publicUrl;
+  } catch (e) { console.error("Photo upload error", e); return null; }
+};
