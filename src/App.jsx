@@ -2864,7 +2864,7 @@ function StudentForm({ initial, onCancel, onSave }) {
     discountType: initial.discountType || "none", discountValue: initial.discountValue || "",
     feeWaived: initial.feeWaived || false, status: initial.status || "active",
     inactiveReason: initial.inactiveReason || "", inactiveDate: initial.inactiveDate || todayISO(),
-    photo: initial.photo || "",
+    photo: initial.photo || "", parentAppPassword: "",
   });
   const [photoBusy, setPhotoBusy] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -2873,6 +2873,21 @@ function StudentForm({ initial, onCancel, onSave }) {
   const valid = form.name.trim().length > 0 && form.rollNo.trim().length > 0 && (!needsReason || (form.inactiveReason.trim().length > 0 && form.inactiveDate));
   const { discount, netFee } = computeNetFee(form.standardFee, form.discountType, form.discountValue);
   const oneTimeFees = (Number(form.registrationFee) || 0) + (Number(form.admissionFee) || 0);
+  async function submit() {
+    const pw = (form.parentAppPassword || "").trim();
+    if (pw) {
+      if (pw.length < 4) { alert("The parent app password must be at least 4 characters."); return; }
+      if (!form.parentPhone.trim()) { alert("Enter the parent phone number first. Parents log in to HSS Parents with it."); return; }
+      const ok = window.__HSS_SET_PARENT_PASSWORD__ ? await window.__HSS_SET_PARENT_PASSWORD__(form.parentPhone, pw) : false;
+      if (!ok) { alert("Could not set the parent app password. Check the internet connection, and that supabase/parent-app.sql has been run in Supabase."); return; }
+    }
+    const { parentAppPassword, ...rest } = form;
+    onSave({
+      ...rest, standardFee: Number(form.standardFee) || 0, discountValue: Number(form.discountValue) || 0,
+      registrationFee: Number(form.registrationFee) || 0, admissionFee: Number(form.admissionFee) || 0,
+      inactiveDate: needsReason ? form.inactiveDate : "",
+    });
+  }
   async function onPhotoChange(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -2889,11 +2904,7 @@ function StudentForm({ initial, onCancel, onSave }) {
   return (
     <Modal title={initial.id ? "Edit admission" : "New admission"} wide onClose={onCancel} footer={<>
       <button className="sms-btn secondary" onClick={onCancel}>Cancel</button>
-      <button className="sms-btn" disabled={!valid} onClick={() => onSave({
-        ...form, standardFee: Number(form.standardFee) || 0, discountValue: Number(form.discountValue) || 0,
-        registrationFee: Number(form.registrationFee) || 0, admissionFee: Number(form.admissionFee) || 0,
-        inactiveDate: needsReason ? form.inactiveDate : "",
-      })}>Save admission</button>
+      <button className="sms-btn" disabled={!valid} onClick={submit}>Save admission</button>
     </>}>
       <Field label="Student photo (optional)">
         <div className="sms-photo-upload">
@@ -2922,6 +2933,10 @@ function StudentForm({ initial, onCancel, onSave }) {
         <Field label="Parent phone"><input className="sms-input" value={form.parentPhone} onChange={set("parentPhone")} placeholder="+92 300 1234567" /></Field>
       </div>
       <Field label="Emergency contact number"><input className="sms-input" value={form.emergencyContact} onChange={set("emergencyContact")} placeholder="+92 300 7654321" /></Field>
+      <Field label="HSS Parents app password (optional)">
+        <input className="sms-input" value={form.parentAppPassword} onChange={set("parentAppPassword")} placeholder="Leave blank to keep the current password" autoComplete="off" />
+        <div className="sms-subtext">Parents log in to the HSS Parents app with the parent phone above and this password. Students sharing one phone number share one password.</div>
+      </Field>
 
       <div className="sms-field-row">
         <Field label="Registration fee (one-time)"><input className="sms-input" type="number" value={form.registrationFee} onChange={set("registrationFee")} placeholder="1000" /></Field>

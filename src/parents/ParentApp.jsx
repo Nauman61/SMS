@@ -1,0 +1,232 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createClient } from "@supabase/supabase-js";
+
+const URL_ = import.meta.env.VITE_SUPABASE_URL;
+const KEY_ = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = URL_ && KEY_ ? createClient(URL_, KEY_) : null;
+const SESSION_KEY = "hssp-session";
+const LANG_KEY = "hssp-lang";
+
+const T = {
+  en: {
+    school: "Habib Shining Star School", loginTitle: "Parent login",
+    loginHelp: "Use the phone number you gave the school at admission and the password the school gave you.",
+    phone: "Phone number", password: "Password", login: "Log in", logout: "Log out", loading: "Please wait…",
+    wrong: "Wrong phone number or password. Please check with the school office.",
+    locked: "Too many wrong attempts. Please try again after 10 minutes.",
+    neterr: "Could not connect. Check your internet and try again.",
+    nodb: "The app is not connected to the school database yet.",
+    notfound: "No student is linked to this phone number. Please contact the school office.",
+    cls: "Class", roll: "Roll no.", father: "Father", fee: "Fee status", paid: "Paid", pending: "Pending",
+    due: "Amount due", months: "Unpaid months", history: "Fee history", diary: "Daily diary",
+    nodiary: "No diary posts yet. Your child's teacher posts will appear here.",
+    refresh: "Refresh", install: "Install app", iosHint: "To install on iPhone: tap Share, then Add to Home Screen.",
+    by: "By", wholeClass: "Whole class", partial: "Partly paid", free: "Exempt", unpaid: "Unpaid",
+    good: "Good work", improve: "Needs improvement", homework: "Homework", message: "Message from teacher",
+    updated: "Updated", allPaid: "All fees are paid. Thank you!",
+  },
+  ur: {
+    school: "حبیب شائننگ سٹار اسکول", loginTitle: "والدین لاگ اِن",
+    loginHelp: "داخلے کے وقت اسکول کو دیا گیا فون نمبر اور اسکول کی طرف سے ملا پاس ورڈ استعمال کریں۔",
+    phone: "فون نمبر", password: "پاس ورڈ", login: "لاگ اِن", logout: "لاگ آؤٹ", loading: "براہِ کرم انتظار کریں…",
+    wrong: "فون نمبر یا پاس ورڈ غلط ہے۔ براہِ کرم اسکول آفس سے رابطہ کریں۔",
+    locked: "بہت زیادہ غلط کوششیں۔ 10 منٹ بعد دوبارہ کوشش کریں۔",
+    neterr: "رابطہ نہیں ہو سکا۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔",
+    nodb: "ایپ ابھی اسکول کے ڈیٹا بیس سے منسلک نہیں ہے۔",
+    notfound: "اس فون نمبر سے کوئی طالب علم منسلک نہیں۔ براہِ کرم اسکول آفس سے رابطہ کریں۔",
+    cls: "جماعت", roll: "رول نمبر", father: "والد", fee: "فیس کی صورتحال", paid: "ادا شدہ", pending: "باقی",
+    due: "واجب الادا رقم", months: "غیر ادا شدہ مہینے", history: "فیس کی تاریخ", diary: "روزانہ ڈائری",
+    nodiary: "ابھی کوئی ڈائری نہیں۔ آپ کے بچے کے استاد کی پوسٹس یہاں نظر آئیں گی۔",
+    refresh: "تازہ کریں", install: "ایپ انسٹال کریں", iosHint: "آئی فون پر انسٹال کرنے کے لیے: شیئر دبائیں، پھر ہوم اسکرین میں شامل کریں۔",
+    by: "از", wholeClass: "پوری جماعت", partial: "جزوی ادا", free: "مستثنیٰ", unpaid: "غیر ادا شدہ",
+    good: "شاباش", improve: "بہتری کی ضرورت", homework: "ہوم ورک", message: "استاد کا پیغام",
+    updated: "آخری تازہ کاری", allPaid: "تمام فیس ادا ہو چکی ہے۔ شکریہ!",
+  },
+};
+
+const rs = (n) => "Rs " + (Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+
+const CSS = `
+.hp{--navy:#1E2A44;--gold:#C9962B;--bg:#F6F1E4;--sf:#fff;--tx:#1d2438;--mu:#5f6a82;--bd:#e0d9c6;--ok:#1d7a46;--okb:#e1f3e8;--wr:#a15c00;--wrb:#fdf0d8;--bl:#1f5fa8;--blb:#e1ecf9;
+ min-height:100vh;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom,0)}
+.hp.ur{font-family:"Noto Nastaliq Urdu",system-ui,sans-serif;line-height:2.1}
+.hp *{box-sizing:border-box}
+.hp-top{background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top,0)) 16px 12px;border-bottom:3px solid var(--gold)}
+.hp-in{max-width:560px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hp-in b{font-family:Georgia,serif;font-size:20px;display:block;line-height:1.3}
+.hp-in small{opacity:.8;font-size:13px}
+.hp-wrap{max-width:560px;margin:0 auto;padding:0 16px 40px}
+.hp button,.hp input{font:inherit}
+.hp-btn{background:var(--navy);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:600;cursor:pointer;min-height:46px}
+.hp-btn.gold{background:var(--gold);color:#1d2438;width:100%}
+.hp-btn.sm{padding:6px 12px;min-height:36px;font-size:14px;background:transparent;border:1px solid rgba(255,255,255,.45)}
+.hp-btn.ghost{background:transparent;color:var(--navy);border:1px solid var(--bd)}
+.hp-card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-top:14px}
+.hp label{display:block;font-size:14px;color:var(--mu);margin:12px 0 4px}
+.hp input{width:100%;border:1px solid var(--bd);border-radius:10px;padding:11px 12px;min-height:46px;background:#fff;color:var(--tx)}
+.hp-err{color:#b3261e;font-size:14px;margin-top:10px}
+.hp-mu{color:var(--mu);font-size:14px}
+.hp-row{display:flex;gap:14px;align-items:center}
+.hp-av{width:76px;height:76px;border-radius:50%;object-fit:cover;background:var(--navy);color:#fff;display:grid;place-items:center;font:700 26px Georgia,serif;border:3px solid var(--gold);flex:none}
+.hp h2{font-family:Georgia,serif;margin:0;font-size:22px;line-height:1.3}
+.hp-sec{font-family:Georgia,serif;font-size:20px;margin:24px 0 0}
+.hp-split{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pill{display:inline-block;border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600}
+.pill.paid{background:var(--okb);color:var(--ok)}.pill.pending{background:var(--wrb);color:var(--wr)}
+.pill.good{background:var(--okb);color:var(--ok)}.pill.improve{background:var(--wrb);color:var(--wr)}
+.pill.homework{background:var(--blb);color:var(--bl)}.pill.message{background:#ece7d6;color:var(--tx)}
+.hp-fee{font:700 26px Georgia,serif}
+.hp-chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.hp-chip{border:1px solid var(--bd);background:#fff;border-radius:999px;padding:8px 16px;cursor:pointer;min-height:42px;color:var(--tx)}
+.hp-chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.hp-post img{width:100%;border-radius:10px;margin:10px 0 2px;display:block}
+.hp-post p{margin:8px 0;white-space:pre-wrap}
+.hp-li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--bd);font-size:15px}
+.hp :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hp-lang{background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:8px;padding:4px 10px;min-height:36px;cursor:pointer}
+`;
+
+export default function ParentApp() {
+  const [lang, setLang] = useState(read(LANG_KEY) === "ur" ? "ur" : "en");
+  const t = (k) => T[lang][k] || T.en[k] || k;
+  const [students, setStudents] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [stamp, setStamp] = useState(null);
+  const [installEvt, setInstallEvt] = useState(null);
+  const credsRef = useRef(null);
+
+  async function signIn(ph, pw, auto) {
+    if (!supabase) { setErr("nodb"); return; }
+    setBusy(true); if (!auto) setErr("");
+    try {
+      const { data, error } = await supabase.rpc("parent_login", { p_phone: ph, p_password: pw });
+      if (error) throw error;
+      if (data && data.error) {
+        setErr(data.error === "locked" ? "locked" : "wrong");
+        if (auto) { write(SESSION_KEY, null); credsRef.current = null; setStudents(null); }
+      } else {
+        const list = (data && data.students) || [];
+        credsRef.current = { ph, pw };
+        write(SESSION_KEY, JSON.stringify({ ph, pw }));
+        setStudents(list); setStamp(new Date()); setErr(list.length ? "" : "notfound");
+        setSel((cur) => (list.find((s) => s.id === cur) ? cur : list[0] ? list[0].id : null));
+      }
+    } catch (e) {
+      console.error(e);
+      if (!auto || !students) setErr("neterr");
+    }
+    setBusy(false);
+  }
+  function logout() { write(SESSION_KEY, null); credsRef.current = null; setStudents(null); setPassword(""); setErr(""); }
+  function refresh() { if (credsRef.current) signIn(credsRef.current.ph, credsRef.current.pw, true); }
+
+  useEffect(() => {
+    try { const s = JSON.parse(read(SESSION_KEY) || "null"); if (s && s.ph && s.pw) signIn(s.ph, s.pw, true); } catch (e) { /* ignore */ }
+    const onPrompt = (e) => { e.preventDefault(); setInstallEvt(e); };
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.removeEventListener("beforeinstallprompt", onPrompt); document.removeEventListener("visibilitychange", onVisible); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { write(LANG_KEY, lang); document.documentElement.lang = lang; }, [lang]);
+
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
+  const cur = students && students.find((s) => s.id === sel);
+  const errText = err ? t(err) : "";
+
+  const top = (
+    <div className="hp-top"><div className="hp-in">
+      <div><b>HSS Parents</b><small>{t("school")}</small></div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button className="hp-lang" onClick={() => setLang(lang === "en" ? "ur" : "en")}>{lang === "en" ? "اردو" : "English"}</button>
+        {students && <button className="hp-btn sm" onClick={logout}>{t("logout")}</button>}
+      </div>
+    </div></div>
+  );
+
+  let body;
+  if (!students) {
+    body = (
+      <form className="hp-card" style={{ marginTop: 28 }} onSubmit={(e) => { e.preventDefault(); signIn(phone, password, false); }}>
+        <h2>{t("loginTitle")}</h2>
+        <p className="hp-mu">{t("loginHelp")}</p>
+        <label htmlFor="ph">{t("phone")}</label>
+        <input id="ph" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" placeholder="0300 1234567" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+        <label htmlFor="pw">{t("password")}</label>
+        <input id="pw" type="password" autoComplete="current-password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        {errText && <div className="hp-err" role="alert">{errText}</div>}
+        <div style={{ marginTop: 16 }}><button className="hp-btn gold" disabled={busy}>{busy ? t("loading") : t("login")}</button></div>
+        {installEvt && <div style={{ marginTop: 12 }}><button type="button" className="hp-btn ghost" style={{ width: "100%" }} onClick={() => { installEvt.prompt(); setInstallEvt(null); }}>{t("install")}</button></div>}
+        {isIos && !installEvt && <p className="hp-mu" style={{ marginTop: 14 }}>{t("iosHint")}</p>}
+      </form>
+    );
+  } else if (!cur) {
+    body = <div className="hp-card">{errText || t("notfound")}</div>;
+  } else {
+    const fees = cur.fees || [];
+    const owing = fees.filter((f) => f.status !== "free" && Number(f.total) - Number(f.paid) > 0);
+    const balance = owing.reduce((a, f) => a + (Number(f.total) - Number(f.paid)), 0);
+    const diary = cur.diary || [];
+    const statusLabel = (f) => (f.status === "free" ? t("free") : f.status === "paid" ? t("paid") : f.status === "partial" ? t("partial") : t("unpaid"));
+    body = (
+      <>
+        {students.length > 1 && <div className="hp-chips">{students.map((s) => <button key={s.id} className={"hp-chip" + (s.id === sel ? " on" : "")} onClick={() => setSel(s.id)}>{(s.name || "").split(" ")[0]}</button>)}</div>}
+        <div className="hp-card"><div className="hp-row">
+          {cur.photo ? <img className="hp-av" src={cur.photo} alt={cur.name} /> : <div className="hp-av">{(cur.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}</div>}
+          <div>
+            <h2>{cur.name}</h2>
+            <div className="hp-mu">{t("cls")} {cur.class}{cur.section ? " - " + cur.section : ""}</div>
+            <div className="hp-mu">{t("roll")} {cur.rollNo}</div>
+            {cur.fatherName && <div className="hp-mu">{t("father")}: {cur.fatherName}</div>}
+          </div>
+        </div></div>
+
+        <div className="hp-card">
+          <div className="hp-split">
+            <div>
+              <div className="hp-mu">{t("fee")}</div>
+              <div className="hp-fee">{balance > 0 ? rs(balance) : t("paid")}</div>
+              <div className="hp-mu">{balance > 0 ? t("due") : t("allPaid")}</div>
+            </div>
+            <span className={"pill " + (balance > 0 ? "pending" : "paid")}>{balance > 0 ? t("pending") : t("paid")}</span>
+          </div>
+          {owing.length > 0 && <div style={{ marginTop: 12 }}><div className="hp-mu">{t("months")}</div>
+            {owing.map((f, i) => <div key={i} className="hp-li"><span>{f.month} {f.year}</span><b dir="ltr">{rs(Number(f.total) - Number(f.paid))}</b></div>)}</div>}
+          {fees.length > 0 && <details style={{ marginTop: 12 }}><summary className="hp-mu" style={{ cursor: "pointer" }}>{t("history")}</summary>
+            {fees.slice(0, 12).map((f, i) => <div key={i} className="hp-li"><span>{f.month} {f.year}</span><span dir="ltr">{statusLabel(f)}{f.status !== "free" ? " · " + rs(f.paid) + " / " + rs(f.total) : ""}</span></div>)}
+          </details>}
+        </div>
+
+        <h2 className="hp-sec">{t("diary")}</h2>
+        {diary.length === 0 && <div className="hp-card hp-mu">{t("nodiary")}</div>}
+        {diary.map((d) => (
+          <div key={d.id} className="hp-card hp-post">
+            <div className="hp-split"><b dir="ltr">{d.date}</b><span className={"pill " + (d.remark || "message")}>{t(d.remark) || ""}</span></div>
+            {d.photoUrl && <img src={d.photoUrl} alt="" loading="lazy" />}
+            {d.text && <p>{d.text}</p>}
+            <div className="hp-mu">{t("by")} {d.byName}{d.studentName ? "" : " · " + t("wholeClass")}</div>
+          </div>
+        ))}
+        <div className="hp-split" style={{ marginTop: 20 }}>
+          <span className="hp-mu">{stamp ? t("updated") + " " + stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</span>
+          <button className="hp-btn ghost" disabled={busy} onClick={refresh}>{busy ? t("loading") : t("refresh")}</button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <div className={"hp" + (lang === "ur" ? " ur" : "")} dir={lang === "ur" ? "rtl" : "ltr"}>
+      <style>{CSS}</style>
+      {top}
+      <div className="hp-wrap">{body}</div>
+    </div>
+  );
+}

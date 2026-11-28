@@ -1,0 +1,16 @@
+{
+  "name": "HSS Parents",
+  "short_name": "HSS Parents",
+  "description": "Fees, admission details and the daily diary for Habib Shining Star School.",
+  "start_url": "/parents/",
+  "scope": "/parents/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6F1E4",
+  "theme_color": "#1E2A44",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

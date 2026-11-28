@@ -137,3 +137,14 @@ window.__HSS_UPLOAD_PHOTO__ = async (blob) => {
     return supabase.storage.from("diary-photos").getPublicUrl(path).data.publicUrl;
   } catch (e) { console.error("Photo upload error", e); return null; }
 };
+
+// Sets (or changes) a parent's HSS Parents password from the Admissions form.
+// The password is hashed inside the database; it is never stored as plain text.
+window.__HSS_SET_PARENT_PASSWORD__ = async (phone, password) => {
+  if (!CLOUD_ENABLED) return false;
+  try {
+    const { data, error } = await supabase.rpc("set_parent_password", { p_phone: phone, p_password: password });
+    if (error) { console.error("Parent password error", error); return false; }
+    return data === true;
+  } catch (e) { console.error("Parent password error", e); return false; }
+};
