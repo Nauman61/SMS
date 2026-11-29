@@ -148,3 +148,18 @@ window.__HSS_SET_PARENT_PASSWORD__ = async (phone, password) => {
     return data === true;
   } catch (e) { console.error("Parent password error", e); return false; }
 };
+
+// Tells the push service to notify parents about a new Daily Diary entry.
+// Waits a moment so the entry has reached the database first, and retries once.
+window.__HSS_NOTIFY_DIARY__ = (id) => {
+  const base = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!CLOUD_ENABLED || !base || !key) return;
+  const call = () => fetch(base + "/functions/v1/send-notifications", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, apikey: key },
+    body: JSON.stringify({ type: "diary", id }),
+  }).then((r) => r.json()).catch(() => null);
+  setTimeout(async () => {
+    const r = await call();
+    if (r && r.reason === "not found") setTimeout(call, 5000);
+  }, 2500);
+};

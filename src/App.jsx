@@ -985,6 +985,7 @@ export default function SchoolManagementSystem() {
         byName: currentUser.name, byAccountId: currentUser.accountId || "",
       };
       saveDiary([entry, ...diary]);
+      if (window.__HSS_NOTIFY_DIARY__) window.__HSS_NOTIFY_DIARY__(entry.id);
       setDText(""); setDFile(null); setDFileKey((k) => k + 1);
       showToast("Posted. Parents will see it in HSS Parents.");
     } catch (e) {

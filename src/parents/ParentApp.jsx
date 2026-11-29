@@ -24,6 +24,12 @@ const T = {
     by: "By", wholeClass: "Whole class", partial: "Partly paid", free: "Exempt", unpaid: "Unpaid",
     good: "Good work", improve: "Needs improvement", homework: "Homework", message: "Message from teacher",
     updated: "Updated", allPaid: "All fees are paid. Thank you!",
+    bell: "Notifications", close: "Close", markRead: "Mark all as read", noNotif: "No new notifications.",
+    newDiary: "New diary post", feeReminder: "Fee reminder", feePending: "Fee pending",
+    enableNotif: "Turn on notifications", notifOn: "Notifications are on for this phone.",
+    notifBlocked: "Notifications are blocked. Allow them in your phone or browser settings, then try again.",
+    notifIos: "On iPhone, first add this app to your Home Screen, then open it from there to turn on notifications.",
+    notifNo: "This phone or browser does not support notifications.", notifFail: "Could not turn on notifications. Please try again.",
   },
   ur: {
     school: "حبیب شائننگ سٹار اسکول", loginTitle: "والدین لاگ اِن",
@@ -41,8 +47,24 @@ const T = {
     by: "از", wholeClass: "پوری جماعت", partial: "جزوی ادا", free: "مستثنیٰ", unpaid: "غیر ادا شدہ",
     good: "شاباش", improve: "بہتری کی ضرورت", homework: "ہوم ورک", message: "استاد کا پیغام",
     updated: "آخری تازہ کاری", allPaid: "تمام فیس ادا ہو چکی ہے۔ شکریہ!",
+    bell: "اطلاعات", close: "بند کریں", markRead: "سب پڑھا ہوا کریں", noNotif: "کوئی نئی اطلاع نہیں۔",
+    newDiary: "نئی ڈائری", feeReminder: "فیس کی یاد دہانی", feePending: "فیس باقی ہے",
+    enableNotif: "اطلاعات آن کریں", notifOn: "اس فون پر اطلاعات آن ہیں۔",
+    notifBlocked: "اطلاعات بند ہیں۔ فون یا براؤزر کی سیٹنگ میں اجازت دے کر دوبارہ کوشش کریں۔",
+    notifIos: "آئی فون پر پہلے ایپ کو ہوم اسکرین میں شامل کریں، پھر وہاں سے کھول کر اطلاعات آن کریں۔",
+    notifNo: "یہ فون یا براؤزر اطلاعات کی سہولت نہیں دیتا۔", notifFail: "اطلاعات آن نہیں ہو سکیں۔ دوبارہ کوشش کریں۔",
   },
 };
+
+const VAPID_PUBLIC = "BKP4yaZhB30fsyPiHRQMMxahfwLH9PpxChogHdO4pu7gLdPsKg9Hncjz03jWv3iP4GucVUbPRm-tG_A4_VdfVUA";
+const SEEN_KEY = "hssp-seen";
+const b64ToBytes = (b64) => {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+};
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
 const rs = (n) => "Rs " + (Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -85,6 +107,9 @@ const CSS = `
 .hp-post p{margin:8px 0;white-space:pre-wrap}
 .hp-li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--bd);font-size:15px}
 .hp :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hp-bell{position:relative;background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:8px;width:42px;min-height:36px;cursor:pointer;display:grid;place-items:center}
+.hp-badge{position:absolute;top:-6px;inset-inline-end:-6px;background:#c0392b;color:#fff;border-radius:999px;font:700 12px system-ui,sans-serif;min-width:20px;height:20px;display:grid;place-items:center;padding:0 5px;line-height:1}
+.hp-n{padding:10px 0;border-top:1px solid var(--bd)}
 .hp-lang{background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:8px;padding:4px 10px;min-height:36px;cursor:pointer}
 `;
 
@@ -100,6 +125,35 @@ export default function ParentApp() {
   const [stamp, setStamp] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
   const credsRef = useRef(null);
+  const [showBell, setShowBell] = useState(false);
+  const [seen, setSeen] = useState(() => { try { return new Set(JSON.parse(read(SEEN_KEY) || "[]")); } catch (e) { return new Set(); } });
+  const [notifMsg, setNotifMsg] = useState("");
+  const [perm, setPerm] = useState(() => (pushSupported() ? Notification.permission : "unsupported"));
+
+  function markSeen(ids) {
+    const next = new Set([...seen, ...ids]);
+    const arr = [...next].slice(-500);
+    write(SEEN_KEY, JSON.stringify(arr)); setSeen(new Set(arr));
+  }
+  async function registerPush(ph, pw) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+      const { data, error } = await supabase.rpc("save_push_subscription", { p_phone: ph, p_password: pw, p_sub: sub.toJSON() });
+      return !error && data === true;
+    } catch (e) { console.error(e); return false; }
+  }
+  async function enableNotifications() {
+    setNotifMsg("");
+    if (!pushSupported()) { setNotifMsg(isIosDevice && !isStandalone() ? "notifIos" : "notifNo"); return; }
+    const res = await Notification.requestPermission();
+    setPerm(res);
+    if (res !== "granted") { setNotifMsg("notifBlocked"); return; }
+    const c = credsRef.current;
+    const ok = c ? await registerPush(c.ph, c.pw) : false;
+    setNotifMsg(ok ? "notifOn" : "notifFail");
+  }
 
   async function signIn(ph, pw, auto) {
     if (!supabase) { setErr("nodb"); return; }
@@ -115,6 +169,9 @@ export default function ParentApp() {
         credsRef.current = { ph, pw };
         write(SESSION_KEY, JSON.stringify({ ph, pw }));
         setStudents(list); setStamp(new Date()); setErr(list.length ? "" : "notfound");
+        const ids = list.flatMap((x) => (x.diary || []).map((d) => d.id));
+        if (read(SEEN_KEY) === null) { write(SEEN_KEY, JSON.stringify(ids)); setSeen(new Set(ids)); }
+        if (pushSupported() && Notification.permission === "granted") registerPush(ph, pw);
         setSel((cur) => (list.find((s) => s.id === cur) ? cur : list[0] ? list[0].id : null));
       }
     } catch (e) {
@@ -123,7 +180,15 @@ export default function ParentApp() {
     }
     setBusy(false);
   }
-  function logout() { write(SESSION_KEY, null); credsRef.current = null; setStudents(null); setPassword(""); setErr(""); }
+  async function logout() {
+    try {
+      const c = credsRef.current;
+      if (pushSupported() && c) {
+        const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+        if (sub) { await supabase.rpc("delete_push_subscription", { p_phone: c.ph, p_password: c.pw, p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+      }
+    } catch (e) { /* ignore */ }
+    setShowBell(false); write(SESSION_KEY, null); credsRef.current = null; setStudents(null); setPassword(""); setErr(""); }
   function refresh() { if (credsRef.current) signIn(credsRef.current.ph, credsRef.current.pw, true); }
 
   useEffect(() => {
@@ -137,7 +202,13 @@ export default function ParentApp() {
   }, []);
   useEffect(() => { write(LANG_KEY, lang); document.documentElement.lang = lang; }, [lang]);
 
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
+  const isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isIos = isIosDevice && !window.navigator.standalone;
+  const allDiary = []; const seenIds = new Set();
+  (students || []).forEach((st) => (st.diary || []).forEach((d) => { if (!seenIds.has(d.id)) { seenIds.add(d.id); allDiary.push({ ...d, kid: (st.name || "").split(" ")[0] }); } }));
+  const unread = allDiary.filter((d) => !seen.has(d.id));
+  const allOwing = (students || []).map((st) => ({ name: (st.name || "").split(" ")[0], bal: (st.fees || []).reduce((a, f) => a + (f.status === "free" ? 0 : Math.max(0, Number(f.total) - Number(f.paid))), 0) })).filter((x) => x.bal > 0);
+  const bellCount = unread.length + (allOwing.length ? 1 : 0);
   const cur = students && students.find((s) => s.id === sel);
   const errText = err ? t(err) : "";
 
@@ -146,6 +217,10 @@ export default function ParentApp() {
       <div><b>HSS Parents</b><small>{t("school")}</small></div>
       <div style={{ display: "flex", gap: 8 }}>
         <button className="hp-lang" onClick={() => setLang(lang === "en" ? "ur" : "en")}>{lang === "en" ? "اردو" : "English"}</button>
+        {students && <button className="hp-bell" aria-label={t("bell")} onClick={() => { if (showBell) markSeen(unread.map((d) => d.id)); setShowBell(!showBell); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          {bellCount > 0 && <span className="hp-badge">{bellCount}</span>}
+        </button>}
         {students && <button className="hp-btn sm" onClick={logout}>{t("logout")}</button>}
       </div>
     </div></div>
@@ -177,6 +252,25 @@ export default function ParentApp() {
     const statusLabel = (f) => (f.status === "free" ? t("free") : f.status === "paid" ? t("paid") : f.status === "partial" ? t("partial") : t("unpaid"));
     body = (
       <>
+        {showBell && (
+          <div className="hp-card">
+            <div className="hp-split"><h2 style={{ fontSize: 19 }}>{t("bell")}</h2>
+              <button className="hp-btn ghost" style={{ minHeight: 38, padding: "4px 12px" }} onClick={() => { markSeen(unread.map((d) => d.id)); setShowBell(false); }}>{t("close")}</button></div>
+            {perm !== "granted" && <div style={{ marginTop: 10 }}>
+              <button className="hp-btn gold" onClick={enableNotifications}>{t("enableNotif")}</button>
+              {perm === "denied" && <div className="hp-err">{t("notifBlocked")}</div>}
+              {perm !== "denied" && isIos && <div className="hp-mu" style={{ marginTop: 8 }}>{t("notifIos")}</div>}
+            </div>}
+            {perm === "granted" && <div className="hp-mu" style={{ marginTop: 6 }}>{t("notifOn")}</div>}
+            {notifMsg && perm !== "denied" && <div className={notifMsg === "notifOn" ? "hp-mu" : "hp-err"} role="status">{t(notifMsg)}</div>}
+            <div style={{ marginTop: 10 }}>
+              {allOwing.map((o) => <div key={o.name} className="hp-n"><b>{t("feeReminder")}</b><div className="hp-mu">{t("feePending")}: {o.name}, {rs(o.bal)}</div></div>)}
+              {unread.map((d) => <div key={d.id} className="hp-n"><b>{t("newDiary")}: {d.kid}</b><div className="hp-mu" dir="ltr">{d.date}</div>{d.text && <div>{String(d.text).slice(0, 120)}</div>}</div>)}
+              {!allOwing.length && !unread.length && <div className="hp-mu">{t("noNotif")}</div>}
+              {unread.length > 0 && <button className="hp-btn ghost" style={{ marginTop: 10 }} onClick={() => markSeen(unread.map((d) => d.id))}>{t("markRead")}</button>}
+            </div>
+          </div>
+        )}
         {students.length > 1 && <div className="hp-chips">{students.map((s) => <button key={s.id} className={"hp-chip" + (s.id === sel ? " on" : "")} onClick={() => setSel(s.id)}>{(s.name || "").split(" ")[0]}</button>)}</div>}
         <div className="hp-card"><div className="hp-row">
           {cur.photo ? <img className="hp-av" src={cur.photo} alt={cur.name} /> : <div className="hp-av">{(cur.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}</div>}
