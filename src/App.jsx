@@ -2936,7 +2936,7 @@ function StudentForm({ initial, onCancel, onSave }) {
       <Field label="Emergency contact number"><input className="sms-input" value={form.emergencyContact} onChange={set("emergencyContact")} placeholder="+92 300 7654321" /></Field>
       <Field label="HSS Parents app password (optional)">
         <input className="sms-input" value={form.parentAppPassword} onChange={set("parentAppPassword")} placeholder="Leave blank to keep the current password" autoComplete="off" />
-        <div className="sms-subtext">Parents log in to the HSS Parents app with the parent phone above and this password. Students sharing one phone number share one password.</div>
+        <div className="sms-subtext">Parents log in to the HSS Parents app with the parent phone above and this password, and can change it themselves in the app. If a parent forgets it, type a new password here and tell them. Students sharing one phone number share one password.</div>
       </Field>
 
       <div className="sms-field-row">

@@ -30,6 +30,11 @@ const T = {
     notifBlocked: "Notifications are blocked. Allow them in your phone or browser settings, then try again.",
     notifIos: "On iPhone, first add this app to your Home Screen, then open it from there to turn on notifications.",
     notifNo: "This phone or browser does not support notifications.", notifFail: "Could not turn on notifications. Please try again.",
+    changePw: "Change password", pwStep1: "Enter your current password to continue.", pwOld: "Current password", pwContinue: "Continue",
+    pwNew: "New password (at least 6 characters)", pwNew2: "Type the new password again", pwSave: "Save new password", cancel: "Cancel",
+    pwWrongOld: "The current password is wrong.", pwShort: "The new password must be at least 6 characters.",
+    pwMismatch: "The two new passwords do not match.", pwSame: "The new password must be different from the old one.",
+    pwDone: "Your password was changed. Use the new password next time you log in.",
   },
   ur: {
     school: "حبیب شائننگ سٹار اسکول", loginTitle: "والدین لاگ اِن",
@@ -53,6 +58,11 @@ const T = {
     notifBlocked: "اطلاعات بند ہیں۔ فون یا براؤزر کی سیٹنگ میں اجازت دے کر دوبارہ کوشش کریں۔",
     notifIos: "آئی فون پر پہلے ایپ کو ہوم اسکرین میں شامل کریں، پھر وہاں سے کھول کر اطلاعات آن کریں۔",
     notifNo: "یہ فون یا براؤزر اطلاعات کی سہولت نہیں دیتا۔", notifFail: "اطلاعات آن نہیں ہو سکیں۔ دوبارہ کوشش کریں۔",
+    changePw: "پاس ورڈ تبدیل کریں", pwStep1: "جاری رکھنے کے لیے اپنا موجودہ پاس ورڈ لکھیں۔", pwOld: "موجودہ پاس ورڈ", pwContinue: "آگے بڑھیں",
+    pwNew: "نیا پاس ورڈ (کم از کم 6 حروف)", pwNew2: "نیا پاس ورڈ دوبارہ لکھیں", pwSave: "نیا پاس ورڈ محفوظ کریں", cancel: "منسوخ",
+    pwWrongOld: "موجودہ پاس ورڈ غلط ہے۔", pwShort: "نیا پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے۔",
+    pwMismatch: "دونوں نئے پاس ورڈ ایک جیسے نہیں ہیں۔", pwSame: "نیا پاس ورڈ پرانے سے مختلف ہونا چاہیے۔",
+    pwDone: "آپ کا پاس ورڈ تبدیل ہو گیا ہے۔ اگلی بار نیا پاس ورڈ استعمال کریں۔",
   },
 };
 
@@ -126,6 +136,43 @@ export default function ParentApp() {
   const [installEvt, setInstallEvt] = useState(null);
   const credsRef = useRef(null);
   const [showBell, setShowBell] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwStep, setPwStep] = useState(1);
+  const [pwOld, setPwOld] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwNew2, setPwNew2] = useState("");
+  const [pwErr, setPwErr] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwOk, setPwOk] = useState(false);
+  function closePw() { setPwOpen(false); setPwStep(1); setPwOld(""); setPwNew(""); setPwNew2(""); setPwErr(""); }
+  async function pwVerify(e) {
+    e.preventDefault(); setPwErr(""); setPwBusy(true);
+    try {
+      const c = credsRef.current;
+      const { data, error } = await supabase.rpc("parent_login", { p_phone: c.ph, p_password: pwOld });
+      if (error) throw error;
+      if (data && data.error) setPwErr(data.error === "locked" ? "locked" : "pwWrongOld"); else setPwStep(2);
+    } catch (x) { setPwErr("neterr"); }
+    setPwBusy(false);
+  }
+  async function pwSave(e) {
+    e.preventDefault(); setPwErr("");
+    if (pwNew.length < 6) { setPwErr("pwShort"); return; }
+    if (pwNew !== pwNew2) { setPwErr("pwMismatch"); return; }
+    if (pwNew === pwOld) { setPwErr("pwSame"); return; }
+    setPwBusy(true);
+    try {
+      const c = credsRef.current;
+      const { data, error } = await supabase.rpc("change_parent_password", { p_phone: c.ph, p_old: pwOld, p_new: pwNew });
+      if (error) throw error;
+      if (data === "ok") {
+        credsRef.current = { ph: c.ph, pw: pwNew };
+        write(SESSION_KEY, JSON.stringify({ ph: c.ph, pw: pwNew }));
+        closePw(); setPwOk(true); setTimeout(() => setPwOk(false), 6000);
+      } else setPwErr(data === "locked" ? "locked" : data === "same" ? "pwSame" : data === "short" ? "pwShort" : "pwWrongOld");
+    } catch (x) { setPwErr("neterr"); }
+    setPwBusy(false);
+  }
   const [seen, setSeen] = useState(() => { try { return new Set(JSON.parse(read(SEEN_KEY) || "[]")); } catch (e) { return new Set(); } });
   const [notifMsg, setNotifMsg] = useState("");
   const [perm, setPerm] = useState(() => (pushSupported() ? Notification.permission : "unsupported"));
@@ -252,6 +299,36 @@ export default function ParentApp() {
     const statusLabel = (f) => (f.status === "free" ? t("free") : f.status === "paid" ? t("paid") : f.status === "partial" ? t("partial") : t("unpaid"));
     body = (
       <>
+        {pwOk && <div className="hp-card" role="status" style={{ background: "var(--okb)", color: "var(--ok)" }}>{t("pwDone")}</div>}
+        {pwOpen && (
+          <div className="hp-card">
+            <h2 style={{ fontSize: 19 }}>{t("changePw")}</h2>
+            {pwStep === 1 ? (
+              <form onSubmit={pwVerify}>
+                <p className="hp-mu">{t("pwStep1")}</p>
+                <label htmlFor="po">{t("pwOld")}</label>
+                <input id="po" type="password" dir="ltr" autoComplete="current-password" value={pwOld} onChange={(e) => setPwOld(e.target.value)} required />
+                {pwErr && <div className="hp-err" role="alert">{t(pwErr)}</div>}
+                <div className="hp-split" style={{ marginTop: 14 }}>
+                  <button type="button" className="hp-btn ghost" onClick={closePw}>{t("cancel")}</button>
+                  <button className="hp-btn" disabled={pwBusy}>{pwBusy ? t("loading") : t("pwContinue")}</button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={pwSave}>
+                <label htmlFor="pn">{t("pwNew")}</label>
+                <input id="pn" type="password" dir="ltr" autoComplete="new-password" value={pwNew} onChange={(e) => setPwNew(e.target.value)} required />
+                <label htmlFor="pn2">{t("pwNew2")}</label>
+                <input id="pn2" type="password" dir="ltr" autoComplete="new-password" value={pwNew2} onChange={(e) => setPwNew2(e.target.value)} required />
+                {pwErr && <div className="hp-err" role="alert">{t(pwErr)}</div>}
+                <div className="hp-split" style={{ marginTop: 14 }}>
+                  <button type="button" className="hp-btn ghost" onClick={closePw}>{t("cancel")}</button>
+                  <button className="hp-btn" disabled={pwBusy}>{pwBusy ? t("loading") : t("pwSave")}</button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
         {showBell && (
           <div className="hp-card">
             <div className="hp-split"><h2 style={{ fontSize: 19 }}>{t("bell")}</h2>
@@ -310,7 +387,10 @@ export default function ParentApp() {
         ))}
         <div className="hp-split" style={{ marginTop: 20 }}>
           <span className="hp-mu">{stamp ? t("updated") + " " + stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</span>
-          <button className="hp-btn ghost" disabled={busy} onClick={refresh}>{busy ? t("loading") : t("refresh")}</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="hp-btn ghost" onClick={() => { setPwOpen(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("changePw")}</button>
+            <button className="hp-btn ghost" disabled={busy} onClick={refresh}>{busy ? t("loading") : t("refresh")}</button>
+          </div>
         </div>
       </>
     );
