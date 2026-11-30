@@ -30,6 +30,7 @@ const T = {
     notifBlocked: "Notifications are blocked. Allow them in your phone or browser settings, then try again.",
     notifIos: "On iPhone, first add this app to your Home Screen, then open it from there to turn on notifications.",
     notifNo: "This phone or browser does not support notifications.", notifFail: "Could not turn on notifications. Please try again.",
+    paidWord: "paid", dueWord: "due",
     changePw: "Change password", pwStep1: "Enter your current password to continue.", pwOld: "Current password", pwContinue: "Continue",
     pwNew: "New password (at least 6 characters)", pwNew2: "Type the new password again", pwSave: "Save new password", cancel: "Cancel",
     pwWrongOld: "The current password is wrong.", pwShort: "The new password must be at least 6 characters.",
@@ -58,6 +59,7 @@ const T = {
     notifBlocked: "اطلاعات بند ہیں۔ فون یا براؤزر کی سیٹنگ میں اجازت دے کر دوبارہ کوشش کریں۔",
     notifIos: "آئی فون پر پہلے ایپ کو ہوم اسکرین میں شامل کریں، پھر وہاں سے کھول کر اطلاعات آن کریں۔",
     notifNo: "یہ فون یا براؤزر اطلاعات کی سہولت نہیں دیتا۔", notifFail: "اطلاعات آن نہیں ہو سکیں۔ دوبارہ کوشش کریں۔",
+    paidWord: "ادا", dueWord: "باقی",
     changePw: "پاس ورڈ تبدیل کریں", pwStep1: "جاری رکھنے کے لیے اپنا موجودہ پاس ورڈ لکھیں۔", pwOld: "موجودہ پاس ورڈ", pwContinue: "آگے بڑھیں",
     pwNew: "نیا پاس ورڈ (کم از کم 6 حروف)", pwNew2: "نیا پاس ورڈ دوبارہ لکھیں", pwSave: "نیا پاس ورڈ محفوظ کریں", cancel: "منسوخ",
     pwWrongOld: "موجودہ پاس ورڈ غلط ہے۔", pwShort: "نیا پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے۔",
@@ -297,6 +299,13 @@ export default function ParentApp() {
     const balance = owing.reduce((a, f) => a + (Number(f.total) - Number(f.paid)), 0);
     const diary = cur.diary || [];
     const statusLabel = (f) => (f.status === "free" ? t("free") : f.status === "paid" ? t("paid") : f.status === "partial" ? t("partial") : t("unpaid"));
+    const feeLine = (f) => {
+      const total = Number(f.total) || 0, paid = Number(f.paid) || 0;
+      if (f.status === "free") return t("free");
+      if (f.status === "paid") return t("paid") + " · " + rs(total);
+      if (f.status === "partial") return t("partial") + " · " + rs(paid) + " " + t("paidWord") + ", " + rs(Math.max(0, total - paid)) + " " + t("dueWord");
+      return t("unpaid") + " · " + rs(total);
+    };
     body = (
       <>
         {pwOk && <div className="hp-card" role="status" style={{ background: "var(--okb)", color: "var(--ok)" }}>{t("pwDone")}</div>}
@@ -371,7 +380,7 @@ export default function ParentApp() {
           {owing.length > 0 && <div style={{ marginTop: 12 }}><div className="hp-mu">{t("months")}</div>
             {owing.map((f, i) => <div key={i} className="hp-li"><span>{f.month} {f.year}</span><b dir="ltr">{rs(Number(f.total) - Number(f.paid))}</b></div>)}</div>}
           {fees.length > 0 && <details style={{ marginTop: 12 }}><summary className="hp-mu" style={{ cursor: "pointer" }}>{t("history")}</summary>
-            {fees.slice(0, 12).map((f, i) => <div key={i} className="hp-li"><span>{f.month} {f.year}</span><span dir="ltr">{statusLabel(f)}{f.status !== "free" ? " · " + rs(f.paid) + " / " + rs(f.total) : ""}</span></div>)}
+            {fees.slice(0, 12).map((f, i) => <div key={i} className="hp-li"><span>{f.month} {f.year}</span><span>{feeLine(f)}</span></div>)}
           </details>}
         </div>
 
