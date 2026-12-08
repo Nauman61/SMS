@@ -27,7 +27,7 @@ const TRANSLATIONS = {
     feeLedger: "Fee ledger", uniformsBooks: "Uniforms & books", pettyCash: "Petty cash", staffSalary: "Staff salary",
     ledgerReport: "Ledger report", studentAttendance: "Student attendance", staffAttendance: "Staff attendance",
     staffLogins: "Staff logins", dailyDiary: "Daily Diary",
-    settingsAccess: "⚙ Settings & access", logOut: "↩ Log out",
+    settingsAccess: "⚙ Settings & access", changePassword: "🔑 Change password", logOut: "↩ Log out",
     syncedCloud: "☁ Synced across devices", syncedLocal: "💻 Local only (this device)",
     admin: "Admin", staff: "Staff", administrator: "Administrator",
     username: "Username", password: "Password", signIn: "Sign in",
@@ -58,7 +58,7 @@ const TRANSLATIONS = {
     feeLedger: "فیس لیجر", uniformsBooks: "یونیفارم اور کتابیں", pettyCash: "پیٹی کیش", staffSalary: "عملے کی تنخواہ",
     ledgerReport: "لیجر رپورٹ", studentAttendance: "طلبہ کی حاضری", staffAttendance: "عملے کی حاضری",
     staffLogins: "عملے کے لاگ اِن", dailyDiary: "روزانہ ڈائری",
-    settingsAccess: "⚙ ترتیبات اور رسائی", logOut: "↩ لاگ آؤٹ",
+    settingsAccess: "⚙ ترتیبات اور رسائی", changePassword: "🔑 پاس ورڈ تبدیل کریں", logOut: "↩ لاگ آؤٹ",
     syncedCloud: "☁ تمام آلات پر مطابقت پذیر", syncedLocal: "💻 صرف یہی آلہ",
     admin: "ایڈمن", staff: "عملہ", administrator: "منتظم",
     username: "یوزر نیم", password: "پاس ورڈ", signIn: "سائن اِن کریں",
@@ -830,6 +830,7 @@ export default function SchoolManagementSystem() {
   const [staffAttModal, setStaffAttModal] = useState(null);
   const [bulkAttModal, setBulkAttModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
+  const [pwModal, setPwModal] = useState(false);
   const [accountModal, setAccountModal] = useState(null);
   const [idCardModal, setIdCardModal] = useState(null);
   const [showAdmissionLedger, setShowAdmissionLedger] = useState(false);
@@ -1669,6 +1670,7 @@ export default function SchoolManagementSystem() {
           </div>
           <button className="sms-sidebar-link" disabled={refreshing} onClick={() => loadAllData(false)}>{refreshing ? "⏳ Refreshing…" : "🔄 Refresh data"}</button>
           {isAdmin && <button className="sms-sidebar-link" onClick={() => { setSettingsModal(true); setMobileNavOpen(false); }}>{t("settingsAccess")}</button>}
+          {myAccount && <button className="sms-sidebar-link" onClick={() => { setPwModal(true); setMobileNavOpen(false); }}>{t("changePassword")}</button>}
           <button className="sms-sidebar-link" onClick={handleLogout}>{t("logOut")}</button>
         </div>
       </aside>
@@ -2596,6 +2598,17 @@ export default function SchoolManagementSystem() {
             }
           }} />
       )}
+      {pwModal && myAccount && (
+        <ChangeMyPassword
+          account={myAccount}
+          onCancel={() => setPwModal(false)}
+          onSave={(newPw) => {
+            saveSettings({ ...settings, userAccounts: (settings.userAccounts || []).map((a) => (a.id === myAccount.id ? { ...a, password: newPw } : a)) });
+            setPwModal(false);
+            showToast("Your password was changed. Use the new password next time you log in.");
+          }}
+        />
+      )}
       {settingsModal && isAdmin && (
         <SettingsForm settings={settings} onCancel={() => setSettingsModal(false)} onSave={(s) => { saveSettings(s); setSettingsModal(false); }} />
       )}
@@ -2850,6 +2863,46 @@ function StaffForm({ initial, onCancel, onSave }) {
           </Field>
         </div>
       )}
+    </Modal>
+  );
+}
+
+// Lets a staff member change their own login password: current password first,
+// then the new one (typed twice).
+function ChangeMyPassword({ account, onCancel, onSave }) {
+  const [step, setStep] = useState(1);
+  const [oldPw, setOldPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [newPw2, setNewPw2] = useState("");
+  const [error, setError] = useState("");
+  function next() {
+    if (oldPw !== account.password) { setError("The current password is wrong."); return; }
+    setError(""); setStep(2);
+  }
+  function save() {
+    if (newPw.length < 6) { setError("The new password must be at least 6 characters."); return; }
+    if (newPw !== newPw2) { setError("The two new passwords do not match."); return; }
+    if (newPw === oldPw) { setError("The new password must be different from the current one."); return; }
+    onSave(newPw);
+  }
+  return (
+    <Modal title="Change my password" onClose={onCancel} footer={<>
+      <button className="sms-btn secondary" onClick={onCancel}>Cancel</button>
+      {step === 1
+        ? <button className="sms-btn" disabled={!oldPw} onClick={next}>Continue</button>
+        : <button className="sms-btn" disabled={!newPw || !newPw2} onClick={save}>Save new password</button>}
+    </>}>
+      {step === 1 ? (
+        <Field label="Enter your current password to continue">
+          <input className="sms-input" type="password" autoComplete="current-password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && oldPw) next(); }} autoFocus />
+        </Field>
+      ) : (
+        <>
+          <Field label="New password (at least 6 characters)"><input className="sms-input" type="password" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoFocus /></Field>
+          <Field label="Type the new password again"><input className="sms-input" type="password" autoComplete="new-password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newPw && newPw2) save(); }} /></Field>
+        </>
+      )}
+      {error && <div className="sms-login-error" role="alert">{error}</div>}
     </Modal>
   );
 }
